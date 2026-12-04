@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FeliXensor 실시간 순위</title>
+<meta name="theme-color" content="#0b0f14">
+<style>
+:root{--bg:#0b0f14;--card:#141b24;--line:#243040;--tx:#eef2f6;--t2:#9aa8b8;--ac:#66ff00;--wn:#ffb020;--cr:#ff4d5e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;padding:0 14px 40px}
+header{position:sticky;top:0;background:var(--bg);padding:14px 0 10px;z-index:2;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.01em}
+h1 b{color:var(--ac)}
+#ev{color:var(--t2);font-size:14px;margin-top:2px}
+#st{font-size:12px;color:var(--t2);margin-top:4px}
+#st.bad{color:var(--wn)}
+.me{display:flex;gap:8px;margin-top:10px}
+.me input{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:9px 12px;font-size:15px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:14px}
+section h2{margin:0 0 8px;font-size:15px;color:var(--t2);font-weight:700;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.big{font-size:19px;font-weight:800;color:var(--tx)}
+.clock{font-variant-numeric:tabular-nums;color:var(--ac);font-weight:800}
+.pill{display:inline-block;font-size:12px;font-weight:800;border-radius:999px;padding:2px 9px;background:#2a3442;color:var(--tx)}
+.pill.racing{background:var(--cr)}.pill.done{background:#2e7d32}.pill.lights{background:var(--wn);color:#111}
+table{width:100%;border-collapse:collapse}
+td{padding:9px 4px;border-top:1px solid var(--line);vertical-align:middle}
+tr:first-child td{border-top:0}
+td.k{width:30px;font-weight:900;font-size:18px;text-align:center}
+td.n{font-weight:700;word-break:keep-all}
+td.n i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:1px}
+td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.r small{display:block;color:var(--t2);font-size:12px}
+tr.hl td{background:#1f2a10}
+tr.hl td.n{color:var(--ac)}
+.dim{color:var(--t2)}
+.nx{padding:8px 0;border-top:1px solid var(--line)}.nx:first-of-type{border-top:0}
+.nx b{display:block}
+.nx span{color:var(--t2);font-size:14px}
+.nx span.mine{color:var(--ac);font-weight:800}
+.cls{margin:12px 0 4px;font-weight:800;color:var(--ac);font-size:14px}
+.empty{color:var(--t2);text-align:center;padding:16px 0}
+</style>
+</head>
+<body>
+<header>
+ <h1>Feli<b>X</b>ensor 실시간 순위</h1>
+ <div id="ev"></div>
+ <div id="st">불러오는 중…</div>
+ <div class="me"><input id="me" placeholder="내 이름 입력 — 내 줄을 강조합니다" autocomplete="off"></div>
+</header>
+<main id="main"></main>
+<script>
+const URL_='https://nadwbdrpaerdozuysokn.supabase.co',KEY='sb_publishable_aAy-_03X1u_fTVGLhFkUsg_fh6A9zlT',ID='felixensor';
+const $=id=>document.getElementById(id);
+const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sec=ms=>ms==null?'—':(ms/1000).toFixed(3);
+const clockTxt=ms=>{ms=Math.max(0,ms|0);const m=Math.floor(ms/60000),s=(ms%60000)/1000;return String(m).padStart(2,'0')+':'+s.toFixed(1).padStart(4,'0');};
+const COLOR_OK=c=>/^#[0-9a-f]{3,8}$/i.test(c)?c:'#888';
+let me='';try{me=localStorage.getItem('fx.me')||'';}catch(e){}
+$('me').value=me;$('me').oninput=()=>{me=$('me').value.trim();try{localStorage.setItem('fx.me',me);}catch(e){}paint();};
+const mine=n=>me&&String(n||'').toLowerCase().includes(me.toLowerCase());
+let D=null,got=0,upd=null,clockBase=null,fails=0;
+async function pull(){
+ try{const r=await fetch(`${URL_}/rest/v1/live_board?id=eq.${ID}&select=data,updated_at`,{headers:{apikey:KEY},cache:'no-store'});
+  if(!r.ok)throw Error(r.status);const j=await r.json();const row=j[0];fails=0;
+  if(row){const nd=row.data,nu=row.updated_at;if(nu!==upd){upd=nu;D=nd;got=Date.now();
+    clockBase=D&&D.cur&&D.cur.state==='racing'&&D.cur.ms!=null?{ms:D.cur.ms,at:Date.now()-Math.max(0,Math.min(5000,Date.now()-new Date(nu).getTime()))}:null;paint();}}
+ }catch(e){fails++;}
+ status();
+}
+function status(){const el=$('st');if(fails>2){el.textContent='연결이 끊겼습니다 — 다시 시도 중…';el.className='bad';return;}
+ if(!upd){el.textContent='불러오는 중…';el.className='';return;}
+ const age=Math.round((Date.now()-new Date(upd).getTime())/1000);
+ el.textContent=D&&D.off?'지금은 순위를 보내지 않습니다':(age<=15?'실시간 · 방금 업데이트':`마지막 업데이트 ${age<120?age+'초':Math.round(age/60)+'분'} 전`);el.className=age>60&&!(D&&D.off)?'bad':'';}
+function paint(){const m=$('main');if(!D||D.empty||D.off){m.innerHTML='<section><div class="empty">아직 경기 정보가 없습니다.<br>경기가 시작되면 여기에 순위가 나옵니다.</div></section>';$('ev').textContent=D&&D.ev||'';return;}
+ $('ev').textContent=D.ev||'';let h='';
+ const c=D.cur;
+ if(c){const stName={ready:'출발 전',lights:'출발 신호',racing:'경기 중',done:'경기 끝'}[c.state]||'';
+  h+=`<section><h2><span>지금 경기</span><span class="pill ${E(c.state)}">${E(stName)}</span></h2><div class="big">${E(c.name)}</div>
+   ${c.state==='racing'?`<div class="clock" id="clk">${clockTxt(c.ms)}</div>`:''}
+   <table>${(c.rows||[]).map((r,i)=>`<tr class="${mine(r.n)?'hl':''}"><td class="k">${c.state==='ready'?'':i+1}</td>
+    <td class="n"><i style="background:${COLOR_OK(r.c)}"></i>${E(r.n)}${r.st?` <span class="dim">· ${E(r.st)}</span>`:''}</td>
+    <td class="r">${r.laps}${c.need?'/'+c.need:''}랩<small>최근 ${sec(r.last)}</small></td>
+    <td class="r">${sec(r.best)}<small>베스트</small></td></tr>`).join('')}</table></section>`;}
+ if(D.next&&D.next.length)h+=`<section><h2><span>다음 조</span></h2>${D.next.map(x=>`<div class="nx"><b>${E(x.name)}</b>${(x.p||[]).map(n=>`<span class="${mine(n)?'mine':''}">${E(n)}</span>`).join('<span> · </span>')}</div>`).join('')}</section>`;
+ if(D.qual&&D.qual.some(g=>g.rows&&g.rows.length))h+=`<section><h2><span>예선 순위</span></h2>${D.qual.map(g=>`${g.name?`<div class="cls">${E(g.name)}</div>`:''}<table>${(g.rows||[]).map(r=>`<tr class="${mine(r.n)?'hl':''}"><td class="k">${r.k||'—'}</td><td class="n">${E(r.n)}</td><td class="r">${E(r.r)}</td></tr>`).join('')}</table>`).join('')}</section>`;
+ m.innerHTML=h||'<section><div class="empty">아직 경기 정보가 없습니다.</div></section>';}
+setInterval(()=>{const el=$('clk');if(el&&clockBase)el.textContent=clockTxt(clockBase.ms+Date.now()-clockBase.at);},100);
+setInterval(status,1000);
+pull();setInterval(pull,2000);
+</script>
+</body>
+</html>
