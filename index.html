@@ -57,6 +57,23 @@ tr.out td{color:var(--t2)}
 .hp .rk{font-weight:900;width:16px}
 .hp.me .pn{color:var(--ac);font-weight:800}.hp.out .pn{color:var(--t2)}
 section.alldone h2 span:first-child{color:var(--t2)}
+#sheet{position:fixed;inset:0;background:#0a101a66;z-index:10;display:flex;align-items:flex-end;justify-content:center}
+#sheet[hidden]{display:none}
+.sh-in{background:#fff;width:100%;max-width:640px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px 28px;box-shadow:0 -8px 30px #0003}
+.sh-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px;position:sticky;top:-16px;background:#fff;padding-top:2px}
+#shX{border:0;background:#eef2f6;border-radius:50%;width:36px;height:36px;font-size:18px;flex:0 0 auto}
+.sp{border-top:1px solid var(--line);padding:12px 0}
+.sp.mysp{background:#e7f7ea;margin:0 -16px;padding:12px 16px}
+.sp-h{display:flex;align-items:center;gap:6px;font-size:17px}.sp-h b{flex:1;min-width:0}
+.sp-h .rk{font-weight:900;width:20px}
+.sp-s{display:flex;gap:14px;flex-wrap:wrap;color:var(--t2);font-size:14px;margin:6px 0 8px 26px}.sp-s b{color:var(--tx)}
+.okn{color:var(--ac)!important}
+.laps{display:flex;flex-wrap:wrap;gap:6px;margin-left:26px}
+.lp{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-variant-numeric:tabular-nums;font-size:14px}
+.lp em{font-style:normal;color:var(--t2);font-size:11px;margin-right:4px}
+.lp.best{background:#e7f7ea;border-color:#16a34a;font-weight:800;color:#15803d}
+.hc[data-ci]{cursor:pointer}
+.tip{color:var(--t2);font-size:13px;margin-top:12px}
 </style>
 </head>
 <body>
@@ -68,6 +85,7 @@ section.alldone h2 span:first-child{color:var(--t2)}
 </header>
 <nav id="tabs"></nav>
 <main id="main"></main>
+<div id="sheet" hidden></div>
 <script>
 const URL_='https://nadwbdrpaerdozuysokn.supabase.co',KEY='sb_publishable_aAy-_03X1u_fTVGLhFkUsg_fh6A9zlT',ID='felixensor';
 const $=id=>document.getElementById(id);
@@ -111,17 +129,31 @@ function rankHTML(){let h='';
  if(D.fin&&D.fin.some(f=>f.rank&&f.rank.length))h+=`<section><h2><span>본선 순위</span><span class="dim">진행 중이면 남은 선수가 위</span></h2>${D.fin.map(f=>`<div class="cls">${E(f.name)}</div><table>${(f.rank||[]).map((r,i)=>`<tr class="${mine(r.n)?'hl':''}${r.a||r.w?'':' out'}"><td class="k">${i+1}</td><td class="n">${E(r.n)}</td><td class="r">${r.w?'🏆 결승':r.a?'<span class="ok">진행 중</span>':'<span class="dim">탈락</span>'}</td></tr>`).join('')}</table>`).join('')}</section>`;
  if(D.qual&&D.qual.some(g=>g.rows&&g.rows.length))h+=`<section><h2><span>예선 순위</span></h2>${D.qual.map(g=>`${g.name?`<div class="cls">${E(g.name)}</div>`:''}<table>${(g.rows||[]).map(r=>`<tr class="${mine(r.n)?'hl':''}"><td class="k">${r.k||'—'}</td><td class="n">${E(r.n)}</td><td class="r">${E(r.r)}</td></tr>`).join('')}</table>`).join('')}</section>`;
  return h||'<section><div class="empty">아직 기록이 없습니다.</div></section>';}
-function heatCard(x,fin){const cls=(x.d?'done':'')+(x.nx?' nxt':'');
- return `<div class="hc ${cls}"><div class="hh"><b>${E(fin?x.no:x.g+'조')}</b><span>${fin?'':E(x.no)}${x.d?' · <em>완료</em>':x.nx?' · <em class="go">다음</em>':''}</span></div>
+let CARDS=[],SHEET=null;
+function heatCard(x,fin,ttl){const cls=(x.d?'done':'')+(x.nx?' nxt':'');const ci=CARDS.push({x,fin,ttl})-1;
+ return `<div class="hc ${cls}" data-ci="${ci}"><div class="hh"><b>${E(fin?x.no:x.g+'조')}</b><span>${fin?'':E(x.no)}${x.d?' · <em>완료</em>':x.nx?' · <em class="go">다음</em>':''}</span></div>
   ${(x.p||[]).length?(x.p||[]).map((p,i)=>`<div class="hp${mine(p.n)?' me':''}${fin&&x.d&&x.adv&&i>=x.adv?' out':''}">${x.d?`<span class="rk">${i+1}</span>`:''}${dot(p.c)}<span class="pn">${E(p.n)}</span>${p.t?`<span class="pt">${E(p.t)}</span>`:''}${fin&&x.d&&x.adv?(i<x.adv?'<span class="ok">진출</span>':'<span class="dim">↓</span>'):''}</div>`).join(''):'<div class="hp dim">미정 (앞 경기 결과로 채워짐)</div>'}</div>`;}
 function qualHTML(){if(!D.rounds||!D.rounds.length)return '<section><div class="empty">예선 조편성이 아직 없습니다.</div></section>';
- return D.rounds.map(R=>{const all=R.h.every(x=>x.d);return `<section class="${all?'alldone':''}"><h2><span>${R.r}라운드</span><span class="dim">${all?'완료':R.h.filter(x=>x.d).length+'/'+R.h.length+' 조 끝'}</span></h2><div class="hg">${R.h.map(x=>heatCard(x,false)).join('')}</div></section>`;}).join('');}
+ return '<div class="tip">조를 누르면 선수별 랩타임과 베스트 랩을 볼 수 있습니다.</div>'+D.rounds.map(R=>{const all=R.h.every(x=>x.d);return `<section class="${all?'alldone':''}"><h2><span>${R.r}라운드</span><span class="dim">${all?'완료':R.h.filter(x=>x.d).length+'/'+R.h.length+' 조 끝'}</span></h2><div class="hg">${R.h.map(x=>heatCard(x,false,R.r+'라운드 '+x.g+'조 · '+x.no)).join('')}</div></section>`;}).join('');}
 function finHTML(){if(!D.fin||!D.fin.length)return '<section><div class="empty">본선 대진이 아직 없습니다. 만들어지면 여기에 자동으로 나옵니다.</div></section>';
- return D.fin.map(f=>`<section><h2><span class="big">${E(f.name)}</span></h2>${f.st.map(s=>`<div class="cls">${E(s.t)}</div><div class="hg">${s.m.map(x=>heatCard(x,true)).join('')}</div>`).join('')}</section>`).join('');}
-function paint(){const m=$('main');$('ev').textContent=D&&D.ev||'';
+ return D.fin.map(f=>`<section><h2><span class="big">${E(f.name)}</span></h2>${f.st.map(s=>`<div class="cls">${E(s.t)}</div><div class="hg">${s.m.map(x=>heatCard(x,true,f.name+' · '+s.t+' · '+x.no)).join('')}</div>`).join('')}</section>`).join('');}
+const ST_NM={done:'완주',partial:'미완주',dnf:'DNF'};
+function sheetHTML(c){const x=c.x;let h=`<div class="sh-top"><div><div class="dim">${c.fin?'본선':'예선'}</div><div class="big">${E(c.ttl)}</div></div><button id="shX" aria-label="닫기">✕</button></div>`;
+ if(!x.d){h+=`<div class="empty" style="padding:10px 0">${x.nx?'다음에 할 조입니다.':'아직 경기 전입니다.'}</div>`+(x.p||[]).map(p=>`<div class="sp"><div class="sp-h">${dot(p.c)}<b class="${mine(p.n)?'okn':''}">${E(p.n)}</b></div></div>`).join('');return h;}
+ h+=(x.p||[]).map((p,i)=>{const L=p.l||[],b=p.b||(L.length?Math.min(...L):null);
+  return `<div class="sp${mine(p.n)?' mysp':''}"><div class="sp-h"><span class="rk">${i+1}</span>${dot(p.c)}<b>${E(p.n)}</b><span class="pill ${p.s==='dnf'?'':p.s==='done'?'done':''}">${E(ST_NM[p.s]||p.s||'')}</span></div>
+   <div class="sp-s"><span>총시간 <b>${p.t&&p.t!=='DNF'?E(p.t):'—'}</b></span><span>베스트 <b class="okn">${sec(b)}</b></span>${p.hs?`<span>홀샷 ${sec(p.hs)}</span>`:''}</div>
+   <div class="laps">${L.length?L.map((v,k)=>`<span class="lp${v===b?' best':''}"><em>${k+1}랩</em>${sec(v)}</span>`).join(''):'<span class="dim">랩 기록 없음</span>'}</div></div>`;}).join('');
+ return h;}
+function openSheet(ci){const c=CARDS[ci];if(!c)return;SHEET={no:c.x.no,fin:c.fin};$('sheet').innerHTML=`<div class="sh-in">${sheetHTML(c)}</div>`;$('sheet').hidden=false;document.body.style.overflow='hidden';try{history.pushState({sh:1},'');}catch(e){}}
+function closeSheet(back){if($('sheet').hidden)return;$('sheet').hidden=true;SHEET=null;document.body.style.overflow='';if(!back){try{if(history.state&&history.state.sh)history.back();}catch(e){}}}
+addEventListener('popstate',()=>closeSheet(true));
+document.addEventListener('click',e=>{const hc=e.target.closest('.hc[data-ci]');if(hc){openSheet(+hc.dataset.ci);return;}if(e.target.id==='shX'||e.target.id==='sheet')closeSheet(false);});
+function paint(){CARDS=[];const m=$('main');$('ev').textContent=D&&D.ev||'';
  if(!D||D.empty||D.off){$('tabs').innerHTML='';m.innerHTML='<section><div class="empty">아직 경기 정보가 없습니다.<br>경기가 시작되면 여기에 순위가 나옵니다.</div></section>';return;}
  if(tab==='fin'&&!(D.fin&&D.fin.length))tab='live';tabsUI();
- m.innerHTML=tab==='rank'?rankHTML():tab==='qual'?qualHTML():tab==='fin'?finHTML():liveHTML();}
+ m.innerHTML=tab==='rank'?rankHTML():tab==='qual'?qualHTML():tab==='fin'?finHTML():liveHTML();
+ if(SHEET){const c=CARDS.find(c=>c.x.no===SHEET.no&&c.fin===SHEET.fin);if(c)$('sheet').querySelector('.sh-in').innerHTML=sheetHTML(c);}}
 setInterval(()=>{const el=$('clk');if(el&&clockBase)el.textContent=clockTxt(clockBase.ms+Date.now()-clockBase.at);},100);
 setInterval(status,1000);
 pull();setInterval(pull,2000);
