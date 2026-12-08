@@ -36,6 +36,12 @@ td.nm{font-weight:700}td.rk{font-weight:800;color:var(--blue);width:1.6em;text-a
 .heat h3{margin:0 0 6px;font-size:15px}
 .heat.cur{border-color:var(--blue);box-shadow:0 0 0 2px #1062ff22}
 .tag{font-size:11px;font-weight:700;color:#fff;background:var(--blue);border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+.dvr{position:relative;aspect-ratio:16/9;background:#0f172a;border-radius:10px;overflow:hidden;margin-bottom:10px;border-left:5px solid}
+.dvr img{width:100%;height:100%;object-fit:cover;display:block}
+.nov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:13px}
+.ovl{position:absolute;left:6px;right:6px;bottom:6px;display:flex;flex-wrap:wrap;gap:3px 5px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}
+.ovl b{padding:2px 8px;border-radius:6px;font-size:13px}
+.ovl span{background:#000b;color:#fff;padding:1px 6px;border-radius:5px}.ovl span.b{background:#1062ff}
 .tag.end{background:#64748b}.tag.nx{background:#f59e0b}
 .empty{color:var(--mut);text-align:center;padding:30px 0}
 </style>
@@ -50,7 +56,7 @@ td.nm{font-weight:700}td.rk{font-weight:800;color:var(--blue);width:1.6em;text-a
 'use strict';
 const URL0='https://nadwbdrpaerdozuysokn.supabase.co',KEY='sb_publishable_aAy-_03X1u_fTVGLhFkUsg_fh6A9zlT',ID='wdrc';
 const COLORS=['#ef3340','#3b82f6','#ffd100','#22c55e'];
-let data=null,got=0,tab='rank',err='';
+let data=null,got=0,tab='rank',err='',frames=null,framesGot=0;
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function fmt(ms){if(ms===null||ms===undefined||!isFinite(ms))return '–';
   const m=Math.floor(ms/60000),s=(ms%60000)/1000;return m?m+':'+s.toFixed(3).padStart(6,'0'):s.toFixed(3)}
@@ -70,11 +76,14 @@ function show(){
     h='<h2>'+esc(data.heat||'현재 경기')+' 순위</h2><div class="card">'+table(data.rows)+'</div>';
     const nx=nextHeat();if(nx)h+='<h2>다음 조 · '+esc(nx.name)+'</h2><div class="card">'+pilots(nx)+'</div>';
   }else if(tab==='ch'){
-    h='<h2>'+esc(data.heat||'현재 경기')+' 채널별 기록</h2>';
+    h='<h2>'+esc(data.heat||'현재 경기')+' 4채널</h2>';
+    const fresh=frames&&Date.now()-framesGot<8000;
     data.rows.slice().sort((a,b)=>a.i-b.i).forEach(r=>{
-      const laps=r.laps||[];
-      h+=`<div class="card ch" style="border-top-color:${COLORS[r.i]}"><h3><span>${r.i+1}번 채널 · ${nm(r)}</span><small>${r.on?(r.n+'랩 · 베스트 '+fmt(r.best)):'출발 전'}</small></h3>`+
-        (laps.length?'<ol>'+laps.map((l,j)=>`<li class="${l===r.best?'b':''}"><span>${j+1}랩</span>${fmt(l)}</li>`).join('')+'</ol>':'')+'</div>'});
+      const laps=r.laps||[],src=frames&&frames.f&&frames.f[r.i];
+      h+=`<div class="dvr" style="border-color:${COLORS[r.i]}">`+
+        (src?`<img id="fr${r.i}" alt="" src="${src}" style="opacity:${fresh?1:.35}">`:`<img id="fr${r.i}" alt="" data-no="1" style="display:none"><div class="nov">영상 없음</div>`)+
+        `<div class="ovl"><b style="background:${COLORS[r.i]};color:${r.i===2?'#000':'#fff'}">${nm(r)}</b>`+
+        laps.map((l,j)=>`<span class="${l===r.best?'b':''}">${j+1}랩 ${fmt(l)}</span>`).join('')+'</div></div>'});
   }else{
     const hs=data.heats||[];
     if(!hs.length)h='<div class="empty">아직 대진표가 올라오지 않았습니다.</div>';
@@ -92,10 +101,21 @@ function status(){
   const s=document.getElementById('stat');
   if(err&&!data){s.textContent=err;s.className='bad';return}
   if(!data||!data.t){s.textContent='기록 없음';s.className='';return}
+  if(tab==='ch'){const st=!frames||Date.now()-framesGot>8000;document.querySelectorAll('.dvr img').forEach(im=>im.style.opacity=st?.35:1)}
   const age=Math.max(0,Math.round((Date.now()-got)/1000)),old=(Date.now()-data.t)/1000;
   s.className=old>30?'bad':'';
   s.textContent=old>30?'갱신 멈춤 ('+(old>3600?'1시간 넘음':old>90?Math.round(old/60)+'분 전':Math.round(old)+'초 전')+')':'실시간 · '+age+'초 전'}
+/* 4채널 미리보기 그림: 4채널 탭을 보고 있을 때만 읽는다 */
+async function pullFrames(){if(tab!=='ch'||document.hidden)return;
+  try{const r=await fetch(URL0+'/rest/v1/live_board?id=eq.'+ID+'_v&select=data',{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)return;
+    const j=await r.json(),d=j[0]&&j[0].data;if(!d||!Array.isArray(d.f))return;
+    d.f=d.f.map(s=>typeof s==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(s)?s:'');
+    if(frames&&d.t===frames.t)return;
+    frames=d;framesGot=Date.now();let redo=false;
+    d.f.forEach((s,i)=>{const im=document.getElementById('fr'+i);if(!im||!s)return;if(im.dataset.no)redo=true;else{im.src=s;im.style.opacity=1}});
+    if(redo)show()}catch(e){}}
 async function pull(){
+  if(document.hidden)return;
   try{const r=await fetch(URL0+'/rest/v1/live_board?id=eq.'+ID+'&select=data,updated_at',{headers:{apikey:KEY},cache:'no-store'});
     if(!r.ok)throw new Error(r.status);
     const j=await r.json();err='';
@@ -103,8 +123,9 @@ async function pull(){
     else if(!data)show();
   }catch(e){err='연결할 수 없습니다';if(!data)show()}
   status()}
+setInterval(pullFrames,1500);
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.tab;
-  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));show()};
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));show();pullFrames()};
 pull();setInterval(pull,2000);setInterval(status,1000);
 </script>
 </body>
