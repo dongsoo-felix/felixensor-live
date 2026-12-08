@@ -46,7 +46,7 @@ td.nm{font-weight:700}td.rk{font-weight:800;color:var(--blue);width:1.6em;text-a
 @media(min-width:560px){.ovl{font-size:12px}.ovl b{font-size:13px}}.ovl span.b{background:#1062ff}
 .hb{display:flex;justify-content:space-between;align-items:center}
 #fsB{font:inherit;font-size:13px;font-weight:700;color:#fff;background:var(--blue);border:0;border-radius:8px;padding:6px 12px}
-#fs{position:fixed;top:0;left:0;width:100%;height:100%;z-index:10;background:#000}
+#fs{position:fixed;top:0;left:0;width:100%;height:100%;z-index:10;background:#000;display:flex;align-items:center;justify-content:center}
 #fs[hidden]{display:none}
 #fs .grid{width:100%;height:100%;margin:0;gap:2px;grid-template-rows:1fr 1fr}
 #fs .dvr{aspect-ratio:auto;border-radius:0;min-height:0}
@@ -101,7 +101,7 @@ function show(){
         `<div class="ovl"><b style="background:${COLORS[r.i]};color:${r.i===2?'#000':'#fff'}">${nm(r)}</b>`+
         laps.map((l,j)=>`<span class="${l===r.best?'b':''}">${j+1}랩 ${fmt(l)}</span>`).slice(fs?-8:-4).join('')+'</div></div>'});
     h+='</div>';
-    if(fs){fsEl.innerHTML='<button id="fsX">✕ 닫기</button>'+h.slice(g0);m.innerHTML='';return}
+    if(fs){fsEl.innerHTML='<button id="fsX">✕ 닫기</button>'+h.slice(g0);sizeGrid();m.innerHTML='';return}
     /* 화면 위에는 최근 4랩만 겹쳐 보이고, 전체 랩은 아래 표에 */
     if(byCh.some(r=>(r.laps||[]).length>4))byCh.forEach(r=>{const laps=r.laps||[];if(!laps.length)return;
       h+=`<div class="card ch" style="border-top-color:${COLORS[r.i]}"><h3><span>${nm(r)}</span><small>${r.n}랩 · 베스트 ${fmt(r.best)}</small></h3><ol>`+
@@ -139,7 +139,11 @@ async function pullFrames(){if(tab!=='ch'||document.hidden)return;
 /* 전체화면: 4개 화면을 가로로 꽉 채워 본다. 가로 고정이 안 되는 휴대폰(아이폰)은 세로로 들고 있으면 화면을 돌려서 그린다 */
 function fitFs(){const p=innerHeight>innerWidth,s=fsEl.style;
   if(p){s.width=innerHeight+'px';s.height=innerWidth+'px';s.left=innerWidth+'px';s.transformOrigin='top left';s.transform='rotate(90deg)'}
-  else{s.width=s.height=s.left=s.transform=''}}
+  else{s.width=s.height=s.left=s.transform=''}
+  sizeGrid()}
+/* 4개 화면 묶음을 화면 안에 들어가는 가장 큰 16:9 로 맞춘다(남는 곳은 검은 여백) */
+function sizeGrid(){const g=fsEl.querySelector('.grid');if(!g)return;const p=innerHeight>innerWidth,W=p?innerHeight:innerWidth,H=p?innerWidth:innerHeight,gw=Math.min(W,H*16/9);
+  g.style.width=gw+'px';g.style.height=gw*9/16+'px'}
 async function enterFs(){fs=true;fsEl.hidden=false;document.body.style.overflow='hidden';
   try{if(fsEl.requestFullscreen){await fsEl.requestFullscreen();if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}}catch(e){}
   fitFs();show()}
