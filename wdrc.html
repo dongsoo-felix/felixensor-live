@@ -36,12 +36,14 @@ td.nm{font-weight:700}td.rk{font-weight:800;color:var(--blue);width:1.6em;text-a
 .heat h3{margin:0 0 6px;font-size:15px}
 .heat.cur{border-color:var(--blue);box-shadow:0 0 0 2px #1062ff22}
 .tag{font-size:11px;font-weight:700;color:#fff;background:var(--blue);border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}
-.dvr{position:relative;aspect-ratio:16/9;background:#0f172a;border-radius:10px;overflow:hidden;margin-bottom:10px;border-left:5px solid}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}
+.dvr{position:relative;aspect-ratio:16/9;background:#0f172a;border-radius:8px;overflow:hidden;border-left:4px solid}
 .dvr img{width:100%;height:100%;object-fit:cover;display:block}
 .nov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:13px}
-.ovl{position:absolute;left:6px;right:6px;bottom:6px;display:flex;flex-wrap:wrap;gap:3px 5px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}
-.ovl b{padding:2px 8px;border-radius:6px;font-size:13px}
-.ovl span{background:#000b;color:#fff;padding:1px 6px;border-radius:5px}.ovl span.b{background:#1062ff}
+.ovl{position:absolute;left:4px;right:4px;bottom:4px;display:flex;flex-wrap:wrap;gap:2px 3px;align-items:center;font-size:10.5px;font-variant-numeric:tabular-nums}
+.ovl b{padding:1px 6px;border-radius:5px;font-size:11.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ovl span{background:#000b;color:#fff;padding:0 4px;border-radius:4px}
+@media(min-width:560px){.ovl{font-size:12px}.ovl b{font-size:13px}}.ovl span.b{background:#1062ff}
 .tag.end{background:#64748b}.tag.nx{background:#f59e0b}
 .empty{color:var(--mut);text-align:center;padding:30px 0}
 </style>
@@ -77,13 +79,19 @@ function show(){
     const nx=nextHeat();if(nx)h+='<h2>다음 조 · '+esc(nx.name)+'</h2><div class="card">'+pilots(nx)+'</div>';
   }else if(tab==='ch'){
     h='<h2>'+esc(data.heat||'현재 경기')+' 4채널</h2>';
-    const fresh=frames&&Date.now()-framesGot<8000;
+    const fresh=frames&&Date.now()-framesGot<8000,byCh=data.rows.slice().sort((a,b)=>a.i-b.i);
+    h+='<div class="grid">';
     data.rows.slice().sort((a,b)=>a.i-b.i).forEach(r=>{
       const laps=r.laps||[],src=frames&&frames.f&&frames.f[r.i];
       h+=`<div class="dvr" style="border-color:${COLORS[r.i]}">`+
         (src?`<img id="fr${r.i}" alt="" src="${src}" style="opacity:${fresh?1:.35}">`:`<img id="fr${r.i}" alt="" data-no="1" style="display:none"><div class="nov">영상 없음</div>`)+
         `<div class="ovl"><b style="background:${COLORS[r.i]};color:${r.i===2?'#000':'#fff'}">${nm(r)}</b>`+
-        laps.map((l,j)=>`<span class="${l===r.best?'b':''}">${j+1}랩 ${fmt(l)}</span>`).join('')+'</div></div>'});
+        laps.map((l,j)=>`<span class="${l===r.best?'b':''}">${j+1}랩 ${fmt(l)}</span>`).slice(-4).join('')+'</div></div>'});
+    h+='</div>';
+    /* 화면 위에는 최근 4랩만 겹쳐 보이고, 전체 랩은 아래 표에 */
+    if(byCh.some(r=>(r.laps||[]).length>4))byCh.forEach(r=>{const laps=r.laps||[];if(!laps.length)return;
+      h+=`<div class="card ch" style="border-top-color:${COLORS[r.i]}"><h3><span>${nm(r)}</span><small>${r.n}랩 · 베스트 ${fmt(r.best)}</small></h3><ol>`+
+        laps.map((l,j)=>`<li class="${l===r.best?'b':''}"><span>${j+1}랩</span>${fmt(l)}</li>`).join('')+'</ol></div>'});
   }else{
     const hs=data.heats||[];
     if(!hs.length)h='<div class="empty">아직 대진표가 올라오지 않았습니다.</div>';
