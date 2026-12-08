@@ -44,6 +44,15 @@ td.nm{font-weight:700}td.rk{font-weight:800;color:var(--blue);width:1.6em;text-a
 .ovl b{padding:1px 6px;border-radius:5px;font-size:11.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ovl span{background:#000b;color:#fff;padding:0 4px;border-radius:4px}
 @media(min-width:560px){.ovl{font-size:12px}.ovl b{font-size:13px}}.ovl span.b{background:#1062ff}
+.hb{display:flex;justify-content:space-between;align-items:center}
+#fsB{font:inherit;font-size:13px;font-weight:700;color:#fff;background:var(--blue);border:0;border-radius:8px;padding:6px 12px}
+#fs{position:fixed;top:0;left:0;width:100%;height:100%;z-index:10;background:#000}
+#fs[hidden]{display:none}
+#fs .grid{width:100%;height:100%;margin:0;gap:2px;grid-template-rows:1fr 1fr}
+#fs .dvr{aspect-ratio:auto;border-radius:0;min-height:0}
+#fs .dvr img{object-fit:contain}
+#fs .ovl{left:8px;bottom:8px;font-size:13px;gap:3px 5px}#fs .ovl b{font-size:15px;padding:2px 8px}#fs .ovl span{padding:1px 6px}
+#fsX{position:absolute;top:8px;right:8px;z-index:2;background:#000a;color:#fff;border:1px solid #fff6;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;font-weight:700}
 .tag.end{background:#64748b}.tag.nx{background:#f59e0b}
 .empty{color:var(--mut);text-align:center;padding:30px 0}
 </style>
@@ -54,11 +63,13 @@ td.nm{font-weight:700}td.rk{font-weight:800;color:var(--blue);width:1.6em;text-a
   <nav><button data-tab="rank" class="on">순위</button><button data-tab="ch">4채널</button><button data-tab="heats">대진표</button></nav>
 </header>
 <main id="main"><div class="empty">불러오는 중…</div></main>
+<div id="fs" hidden></div>
 <script>
 'use strict';
 const URL0='https://nadwbdrpaerdozuysokn.supabase.co',KEY='sb_publishable_aAy-_03X1u_fTVGLhFkUsg_fh6A9zlT',ID='wdrc';
 const COLORS=['#ef3340','#3b82f6','#ffd100','#22c55e'];
-let data=null,got=0,tab='rank',err='',frames=null,framesGot=0;
+let data=null,got=0,tab='rank',err='',frames=null,framesGot=0,fs=false,wasFs=false;
+const fsEl=document.getElementById('fs');
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function fmt(ms){if(ms===null||ms===undefined||!isFinite(ms))return '–';
   const m=Math.floor(ms/60000),s=(ms%60000)/1000;return m?m+':'+s.toFixed(3).padStart(6,'0'):s.toFixed(3)}
@@ -78,16 +89,17 @@ function show(){
     h='<h2>'+esc(data.heat||'현재 경기')+' 순위</h2><div class="card">'+table(data.rows)+'</div>';
     const nx=nextHeat();if(nx)h+='<h2>다음 조 · '+esc(nx.name)+'</h2><div class="card">'+pilots(nx)+'</div>';
   }else if(tab==='ch'){
-    h='<h2>'+esc(data.heat||'현재 경기')+' 4채널</h2>';
+    h='<h2 class="hb"><span>'+esc(data.heat||'현재 경기')+' 4채널</span><button id="fsB">전체화면</button></h2>';
     const fresh=frames&&Date.now()-framesGot<8000,byCh=data.rows.slice().sort((a,b)=>a.i-b.i);
-    h+='<div class="grid">';
+    const g0=h.length;h+='<div class="grid">';
     data.rows.slice().sort((a,b)=>a.i-b.i).forEach(r=>{
       const laps=r.laps||[],src=frames&&frames.f&&frames.f[r.i];
       h+=`<div class="dvr" style="border-color:${COLORS[r.i]}">`+
         (src?`<img id="fr${r.i}" alt="" src="${src}" style="opacity:${fresh?1:.35}">`:`<img id="fr${r.i}" alt="" data-no="1" style="display:none"><div class="nov">영상 없음</div>`)+
         `<div class="ovl"><b style="background:${COLORS[r.i]};color:${r.i===2?'#000':'#fff'}">${nm(r)}</b>`+
-        laps.map((l,j)=>`<span class="${l===r.best?'b':''}">${j+1}랩 ${fmt(l)}</span>`).slice(-4).join('')+'</div></div>'});
+        laps.map((l,j)=>`<span class="${l===r.best?'b':''}">${j+1}랩 ${fmt(l)}</span>`).slice(fs?-8:-4).join('')+'</div></div>'});
     h+='</div>';
+    if(fs){fsEl.innerHTML='<button id="fsX">✕ 닫기</button>'+h.slice(g0);m.innerHTML='';return}
     /* 화면 위에는 최근 4랩만 겹쳐 보이고, 전체 랩은 아래 표에 */
     if(byCh.some(r=>(r.laps||[]).length>4))byCh.forEach(r=>{const laps=r.laps||[];if(!laps.length)return;
       h+=`<div class="card ch" style="border-top-color:${COLORS[r.i]}"><h3><span>${nm(r)}</span><small>${r.n}랩 · 베스트 ${fmt(r.best)}</small></h3><ol>`+
@@ -122,6 +134,18 @@ async function pullFrames(){if(tab!=='ch'||document.hidden)return;
     frames=d;framesGot=Date.now();let redo=false;
     d.f.forEach((s,i)=>{const im=document.getElementById('fr'+i);if(!im||!s)return;if(im.dataset.no)redo=true;else{im.src=s;im.style.opacity=1}});
     if(redo)show()}catch(e){}}
+/* 전체화면: 4개 화면을 가로로 꽉 채워 본다. 가로 고정이 안 되는 휴대폰(아이폰)은 세로로 들고 있으면 화면을 돌려서 그린다 */
+function fitFs(){const p=innerHeight>innerWidth,s=fsEl.style;
+  if(p){s.width=innerHeight+'px';s.height=innerWidth+'px';s.left=innerWidth+'px';s.transformOrigin='top left';s.transform='rotate(90deg)'}
+  else{s.width=s.height=s.left=s.transform=''}}
+async function enterFs(){fs=true;fsEl.hidden=false;document.body.style.overflow='hidden';
+  try{if(fsEl.requestFullscreen){await fsEl.requestFullscreen();if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}}catch(e){}
+  fitFs();show()}
+function exitFs(){fs=false;wasFs=false;fsEl.hidden=true;fsEl.innerHTML='';document.body.style.overflow='';
+  try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}show()}
+addEventListener('resize',()=>{if(fs)fitFs()});
+document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)wasFs=true;else if(fs&&wasFs)exitFs();if(fs)fitFs()});
+document.addEventListener('click',e=>{if(e.target.id==='fsB')enterFs();else if(e.target.id==='fsX')exitFs()});
 async function pull(){
   if(document.hidden)return;
   try{const r=await fetch(URL0+'/rest/v1/live_board?id=eq.'+ID+'&select=data,updated_at',{headers:{apikey:KEY},cache:'no-store'});
