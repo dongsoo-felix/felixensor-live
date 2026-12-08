@@ -36,7 +36,7 @@ td.nm{font-weight:700}td.rk{font-weight:800;color:var(--blue);width:1.6em;text-a
 .heat h3{margin:0 0 6px;font-size:15px}
 .heat.cur{border-color:var(--blue);box-shadow:0 0 0 2px #1062ff22}
 .tag{font-size:11px;font-weight:700;color:#fff;background:var(--blue);border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}
-.tag.end{background:#64748b}
+.tag.end{background:#64748b}.tag.nx{background:#f59e0b}
 .empty{color:var(--mut);text-align:center;padding:30px 0}
 </style>
 </head>
@@ -59,12 +59,16 @@ const nm=(r)=>esc(r.name||(r.i+1)+'번 칸');
 function table(rows){
   return '<table><tr><th></th><th>선수</th><th>랩</th><th>마지막</th><th>베스트</th><th>합계</th></tr>'+rows.map((r,k)=>
     `<tr><td class="rk">${k+1}</td><td class="nm">${dot(r.i)}${nm(r)}</td><td>${r.n}</td><td>${fmt(r.last)}</td><td>${fmt(r.best)}</td><td>${fmt(r.total)}</td></tr>`).join('')+'</table>'}
+/* 다음 조 = 대진표에서 지금 조 바로 아래 줄 */
+function nextHeat(){const hs=data.heats||[],k=hs.findIndex(h=>h.name===data.heat);return k>=0&&k+1<hs.length?hs[k+1]:null}
+const pilots=ht=>'<table>'+(ht.pilots||[]).map((p,i)=>p?`<tr><td class="nm" style="text-align:left">${dot(i)}${esc(p)}</td><td>${i+1}번 채널</td></tr>`:'').join('')+'</table>';
 function show(){
   const m=document.getElementById('main');
   if(!data||!data.rows){m.innerHTML='<div class="empty">'+(err||'아직 올라온 기록이 없습니다.')+'</div>';return}
   let h='';
   if(tab==='rank'){
     h='<h2>'+esc(data.heat||'현재 경기')+' 순위</h2><div class="card">'+table(data.rows)+'</div>';
+    const nx=nextHeat();if(nx)h+='<h2>다음 조 · '+esc(nx.name)+'</h2><div class="card">'+pilots(nx)+'</div>';
   }else if(tab==='ch'){
     h='<h2>'+esc(data.heat||'현재 경기')+' 채널별 기록</h2>';
     data.rows.slice().sort((a,b)=>a.i-b.i).forEach(r=>{
@@ -74,12 +78,13 @@ function show(){
   }else{
     const hs=data.heats||[];
     if(!hs.length)h='<div class="empty">아직 대진표가 올라오지 않았습니다.</div>';
+    const nx=nextHeat();
     hs.forEach(ht=>{
-      const cur=ht.name===data.heat,done=data.done&&data.done[ht.name];
-      h+=`<div class="card heat ${cur?'cur':''}"><h3>${esc(ht.name)}${cur?'<span class="tag">지금</span>':(done?'<span class="tag end">끝</span>':'')}</h3>`;
+      const cur=ht.name===data.heat,done=data.done&&data.done[ht.name],isNx=ht===nx;
+      h+=`<div class="card heat ${cur?'cur':''}"><h3>${esc(ht.name)}${cur?'<span class="tag">지금</span>':(isNx?'<span class="tag nx">다음</span>':(done?'<span class="tag end">끝</span>':''))}</h3>`;
       if(cur&&data.rows.some(r=>r.on))h+=table(data.rows);
       else if(done)h+=table(done);
-      else h+='<table>'+(ht.pilots||[]).map((p,i)=>p?`<tr><td class="nm" style="text-align:left">${dot(i)}${esc(p)}</td><td>${i+1}번 채널</td></tr>`:'').join('')+'</table>';
+      else h+=pilots(ht);
       h+='</div>'});
   }
   m.innerHTML=h}
