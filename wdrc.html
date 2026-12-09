@@ -153,26 +153,32 @@ const iceDone=pc=>new Promise(r=>{if(pc.iceGatheringState==='complete')return r(
 /* ---------- 실시간 영상 받기 (WebRTC) ----------
    4채널 탭을 보는 동안만 랩타이머와 직접 연결해 4분할 영상 한 줄기를 받고, 칸별로 잘라 보여 준다.
    연결이 안 되면(통신망이 직접 연결을 막을 때) 아래의 그림 방식으로 본다. */
-const RID=Math.random().toString(36).slice(2,12).padEnd(8,'0');let rt=null,rpc=null,rtStream=null,rtOn=false,rtHelloT=0,rtSeen=0,rtCur=-1,rtTry=0;
+const RID=Math.random().toString(36).slice(2,12).padEnd(8,'0');let rt=null,rpc=null,rtStream=null,rtOn=false,rtHelloT=0,rtSeen=0,rtCur=-1,rtTry=0,rtInfo='',rtStatT=0;
 function rtAttach(){if(!rtOn||!rtStream)return;
   document.querySelectorAll('video.rv').forEach(v=>{const i=+v.dataset.i,r=(data&&data.slots&&data.slots[i])||[(i%2)*.5,(i>>1)*.5,.5,.5];
     v.style.width=100/r[2]+'%';v.style.height=100/r[3]+'%';v.style.left=-r[0]/r[2]*100+'%';v.style.top=-r[1]/r[3]*100+'%';
     if(v.srcObject!==rtStream){v.srcObject=rtStream;v.play().catch(()=>{})}})}
 function rtSet(on){if(on)rtTry=0;if(rtOn===on)return;rtOn=on;if(tab==='ch')show()}
-function rtClose(){if(rpc){try{rpc.close()}catch(e){}rpc=null}rtStream=null;rtSet(false)}
-async function rtOffer(p){if(p.id!==RID||typeof p.sdp!=='string')return;rtClose();
+function rtClose(quiet){if(rpc){try{rpc.close()}catch(e){}rpc=null;if(rt&&!quiet)rt.send('bye',{id:RID})}rtStream=null;rtSet(false)}
+async function rtOffer(p){if(p.id!==RID||typeof p.sdp!=='string')return;rtClose(true);
   const pc=rpc=new RTCPeerConnection(ICE);
-  pc.ontrack=e=>{rtStream=e.streams[0]||new MediaStream([e.track]);rtSeen=Date.now()};
+  pc.ontrack=e=>{rtStream=e.streams[0]||new MediaStream([e.track]);rtSeen=Date.now();
+    /* 모아 뒀다 트는 시간을 최소로(지연 줄이기) */
+    try{e.receiver.playoutDelayHint=0}catch(x){}try{e.receiver.jitterBufferTarget=0}catch(x){}};
   pc.onconnectionstatechange=()=>{if(pc!==rpc)return;
     if(pc.connectionState==='connected'&&rtStream){rtSeen=Date.now();rtSet(true);rtAttach()}
-    else if(/failed|closed|disconnected/.test(pc.connectionState))rtClose()};
+    else if(/failed|closed/.test(pc.connectionState))rtClose()};   /* 잠깐 끊김(disconnected)은 기다린다. 8초 넘게 멈추면 아래에서 다시 건다 */
   try{await pc.setRemoteDescription({type:'offer',sdp:p.sdp});await pc.setLocalDescription(await pc.createAnswer());await iceDone(pc);
     if(pc===rpc&&rt)rt.send('answer',{id:RID,sdp:pc.localDescription.sdp})}catch(e){if(pc===rpc)rtClose()}}
 /* 4채널 탭을 보는 동안: 통로를 열고, 연결될 때까지 3초마다 hello. 탭을 떠나면 끊는다 */
 function rtTick(){const want=tab==='ch'&&!document.hidden&&!!window.RTCPeerConnection;
   if(!want){if(rt){rt.send('bye',{id:RID});rt.close();rt=null}if(rpc)rtClose();return}
   if(!rt)rt=rtChan(URL0,KEY,ID+'_rtc',(ev,p)=>{if(ev==='offer')rtOffer(p)},()=>{rtHelloT=0});
-  const el=document.getElementById('rts');if(el)el.textContent=rtOn?'실시간 영상으로 보는 중':rtTry>=4?'직접 연결이 안 돼 그림으로 보는 중(느림) — 맥북과 같은 와이파이·핫스팟이면 빨라집니다':'실시간 연결 중…';
+  const el=document.getElementById('rts');if(el)el.textContent=rtOn?'실시간 영상으로 보는 중'+rtInfo:rtTry>=4?'직접 연결이 안 돼 그림으로 보는 중(느림) — 맥북과 같은 와이파이·핫스팟이면 빨라집니다':'실시간 연결 중…';
+  /* 1초에 한 번, 실제로 받는 프레임 수와 크기를 적어 둔다 */
+  if(rtOn&&rpc&&Date.now()-rtStatT>1000){rtStatT=Date.now();const pc=rpc;pc.getStats().then(st=>{if(pc!==rpc)return;st.forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='video')
+    rtInfo=' · 초당 '+Math.round(r.framesPerSecond||0)+'장 · '+(r.frameWidth||0)+'×'+(r.frameHeight||0)})}).catch(()=>{})}
+  if(!rtOn)rtInfo='';
   /* 영상이 멈춘 채 연결만 남아 있으면 다시 건다 */
   if(rtOn){const v=document.querySelector('video.rv');if(v&&v.currentTime!==rtCur){rtCur=v.currentTime;rtSeen=Date.now()}if(Date.now()-rtSeen>8000)rtClose()}
   if(!rtOn&&(!rpc||Date.now()-rtHelloT>7000)&&Date.now()-rtHelloT>3000){rtHelloT=Date.now();rtTry++;if(rpc&&rpc.connectionState!=='connecting'&&rpc.connectionState!=='new'){rtClose()}rt.send('hello',{id:RID})}}
