@@ -92,7 +92,7 @@ function show(){
     h='<h2>'+esc(data.heat||'현재 경기')+' 순위</h2><div class="card">'+table(data.rows)+'</div>';
     const nx=nextHeat();if(nx)h+='<h2>다음 조 · '+esc(nx.name)+'</h2><div class="card">'+pilots(nx)+'</div>';
   }else if(tab==='ch'){
-    h='<h2 class="hb"><span>'+esc(data.heat||'현재 경기')+' 4채널</span><button id="fsB">전체화면</button></h2>';
+    h='<h2 class="hb"><span>'+esc(data.heat||'현재 경기')+' 4채널</span><button id="fsB">전체화면</button></h2><div id="rts" style="font-size:12px;color:#64748b;margin:-4px 2px 6px"></div>';
     const fresh=frames&&Date.now()-framesGot<8000,byCh=data.rows.slice().sort((a,b)=>a.i-b.i);
     const g0=h.length;h+='<div class="grid">';
     data.rows.slice().sort((a,b)=>a.i-b.i).forEach(r=>{
@@ -145,7 +145,7 @@ function rtChan(base,key,topic,onMsg,onJoin){let ws=null,ref=0,hb=0,alive=true;
   open();
   return {send:(ev,p)=>tx({topic:T,event:'broadcast',payload:{type:'broadcast',event:ev,payload:p},ref:String(++ref)}),
     close(){alive=false;clearInterval(hb);try{ws&&ws.close()}catch(x){}}}}
-const ICE={iceServers:[{urls:['stun:stun.cloudflare.com:3478','stun:stun.miwifi.com:3478','stun:stun.qq.com:3478','stun:stun.l.google.com:19302']}]};
+const ICE={iceServers:[{urls:['stun:stun.cloudflare.com:3478','stun:stun.miwifi.com:3478','stun:stun.l.google.com:19302']}]};
 /* 후보 주소를 다 모을 때까지(길어도 2.5초) 기다렸다가 한 번에 보낸다 */
 const iceDone=pc=>new Promise(r=>{if(pc.iceGatheringState==='complete')return r();const t=setTimeout(r,2500);
   pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);r()}})});
@@ -153,12 +153,12 @@ const iceDone=pc=>new Promise(r=>{if(pc.iceGatheringState==='complete')return r(
 /* ---------- 실시간 영상 받기 (WebRTC) ----------
    4채널 탭을 보는 동안만 랩타이머와 직접 연결해 4분할 영상 한 줄기를 받고, 칸별로 잘라 보여 준다.
    연결이 안 되면(통신망이 직접 연결을 막을 때) 아래의 그림 방식으로 본다. */
-const RID=Math.random().toString(36).slice(2,12).padEnd(8,'0');let rt=null,rpc=null,rtStream=null,rtOn=false,rtHelloT=0,rtSeen=0,rtCur=-1;
+const RID=Math.random().toString(36).slice(2,12).padEnd(8,'0');let rt=null,rpc=null,rtStream=null,rtOn=false,rtHelloT=0,rtSeen=0,rtCur=-1,rtTry=0;
 function rtAttach(){if(!rtOn||!rtStream)return;
   document.querySelectorAll('video.rv').forEach(v=>{const i=+v.dataset.i,r=(data&&data.slots&&data.slots[i])||[(i%2)*.5,(i>>1)*.5,.5,.5];
     v.style.width=100/r[2]+'%';v.style.height=100/r[3]+'%';v.style.left=-r[0]/r[2]*100+'%';v.style.top=-r[1]/r[3]*100+'%';
     if(v.srcObject!==rtStream){v.srcObject=rtStream;v.play().catch(()=>{})}})}
-function rtSet(on){if(rtOn===on)return;rtOn=on;if(tab==='ch')show()}
+function rtSet(on){if(on)rtTry=0;if(rtOn===on)return;rtOn=on;if(tab==='ch')show()}
 function rtClose(){if(rpc){try{rpc.close()}catch(e){}rpc=null}rtStream=null;rtSet(false)}
 async function rtOffer(p){if(p.id!==RID||typeof p.sdp!=='string')return;rtClose();
   const pc=rpc=new RTCPeerConnection(ICE);
@@ -172,9 +172,10 @@ async function rtOffer(p){if(p.id!==RID||typeof p.sdp!=='string')return;rtClose(
 function rtTick(){const want=tab==='ch'&&!document.hidden&&!!window.RTCPeerConnection;
   if(!want){if(rt){rt.send('bye',{id:RID});rt.close();rt=null}if(rpc)rtClose();return}
   if(!rt)rt=rtChan(URL0,KEY,ID+'_rtc',(ev,p)=>{if(ev==='offer')rtOffer(p)},()=>{rtHelloT=0});
+  const el=document.getElementById('rts');if(el)el.textContent=rtOn?'실시간 영상으로 보는 중':rtTry>=4?'직접 연결이 안 돼 그림으로 보는 중(느림) — 맥북과 같은 와이파이·핫스팟이면 빨라집니다':'실시간 연결 중…';
   /* 영상이 멈춘 채 연결만 남아 있으면 다시 건다 */
   if(rtOn){const v=document.querySelector('video.rv');if(v&&v.currentTime!==rtCur){rtCur=v.currentTime;rtSeen=Date.now()}if(Date.now()-rtSeen>8000)rtClose()}
-  if(!rtOn&&(!rpc||Date.now()-rtHelloT>7000)&&Date.now()-rtHelloT>3000){rtHelloT=Date.now();if(rpc&&rpc.connectionState!=='connecting'&&rpc.connectionState!=='new'){rtClose()}rt.send('hello',{id:RID})}}
+  if(!rtOn&&(!rpc||Date.now()-rtHelloT>7000)&&Date.now()-rtHelloT>3000){rtHelloT=Date.now();rtTry++;if(rpc&&rpc.connectionState!=='connecting'&&rpc.connectionState!=='new'){rtClose()}rt.send('hello',{id:RID})}}
 /* 4채널 미리보기 그림: 4채널 탭을 보고 있을 때만 읽는다 */
 let pBusy=false;
 async function pullFrames(){rtTick();if(rtOn||pBusy||tab!=='ch'||document.hidden)return;pBusy=true;
