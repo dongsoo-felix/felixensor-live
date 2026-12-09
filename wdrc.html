@@ -36,6 +36,8 @@ td.nm{font-weight:700}td.rk{font-weight:800;color:var(--blue);width:1.6em;text-a
 .heat h3{margin:0 0 6px;font-size:15px}
 /* 조마다 선수·채널 칸 너비를 똑같이 고정해 줄이 맞게 한다 */
 .nat{font-weight:500;font-size:12px;color:var(--mut);margin-left:.45em;white-space:nowrap}
+/* 한국 선수 줄: 노란 바탕 */
+tr.kr td{background:#fde047}tr.kr td:first-child{border-radius:6px 0 0 6px}tr.kr td:last-child{border-radius:0 6px 6px 0}tr.kr .nat{color:#713f12;font-weight:700}tr.kr .dot{box-shadow:0 0 0 1.5px #0007}
 table.pl{table-layout:fixed}
 table.pl td.nm{text-align:left;white-space:normal;overflow-wrap:anywhere}
 table.pl td.c{width:5.2em;text-align:right;color:var(--mut)}
@@ -87,16 +89,17 @@ function fmt(ms){if(ms===null||ms===undefined||!isFinite(ms))return '–';
 const dot=i=>`<span class="dot" style="background:${COLORS[i]||'#94a3b8'}"></span>`;
 /* 이름 끝의 ' [나라]' 는 작은 회색 글자로 따로 보인다 */
 const nmH=s=>{const m=String(s==null?'':s).match(/^(.*\S)\s*\[([^\[\]]+)\]\s*$/);return m?esc(m[1])+'<span class="nat">'+esc(m[2])+'</span>':esc(s)};
+const kr=s=>/\[\s*(한국|KOR)\s*\]\s*$/.test(String(s||''))?' class="kr"':'';
 const nm=(r)=>nmH(r.name||(r.i+1)+'번 칸');
 function table(rows){
   return '<table><tr><th></th><th>선수</th><th>랩</th><th>마지막</th><th>베스트</th><th>합계</th></tr>'+rows.map((r,k)=>
-    `<tr><td class="rk">${k+1}</td><td class="nm">${dot(r.i)}${nm(r)}</td><td>${r.n}</td><td>${fmt(r.last)}</td><td>${fmt(r.best)}</td><td>${fmt(r.total)}</td></tr>`).join('')+'</table>'}
+    `<tr${kr(r.name)}><td class="rk">${k+1}</td><td class="nm">${dot(r.i)}${nm(r)}</td><td>${r.n}</td><td>${fmt(r.last)}</td><td>${fmt(r.best)}</td><td>${fmt(r.total)}</td></tr>`).join('')+'</table>'}
 /* 다음 조들 = 대진표에서 지금 조 바로 아래 세 줄 */
 function nextHeats(){const hs=data.heats||[],k=hs.findIndex(h=>h.name===data.heat);return k>=0?hs.slice(k+1,k+4):[]}
 /* 라운드 = 조 이름에서 'N조' 앞부분 (예: '1R 12조' → '1R'). 그런 꼴이 아니면 라운드 없음 */
 const roundOf=n=>{const m=String(n||'').match(/^(.*\S)\s+\d+\s*조/);return m?m[1]:''};
 const roundName=r=>/^\d+R$/i.test(r)?parseInt(r)+'라운드':r;
-const pilots=ht=>'<table class="pl">'+(ht.pilots||[]).map((p,i)=>p?`<tr><td class="nm">${dot(i)}${nmH(p)}</td><td class="c">${i+1}번 채널</td></tr>`:'').join('')+'</table>';
+const pilots=ht=>'<table class="pl">'+(ht.pilots||[]).map((p,i)=>p?`<tr${kr(p)}><td class="nm">${dot(i)}${nmH(p)}</td><td class="c">${i+1}번 채널</td></tr>`:'').join('')+'</table>';
 /* 전체 순위: 끝난 조와 지금 조의 기록을 선수 이름으로 모아, 선수마다 가장 좋은 기록 하나로 줄을 세운다.
    기준은 타이머에서 고른 방식(베스트 랩 / 연속 3랩 / 레이스=랩 많은 순, 같으면 합계 짧은 순) */
 function overall(){
@@ -120,7 +123,7 @@ function show(){
     h='<h2>전체 순위 <small style="font-weight:600;color:var(--mut);font-size:12px">'+lab+' 기준 · '+o.rows.length+'명</small></h2>';
     if(!o.rows.length)h+='<div class="empty">아직 기록이 없습니다.</div>';
     else h+='<div class="card"><table><tr><th></th><th>선수</th><th>랩</th><th>베스트</th><th>연속 3랩</th><th>합계</th></tr>'+o.rows.map((r,k)=>
-      `<tr><td class="rk">${k+1}</td><td class="nm">${nmH(r.name)}<div style="font-weight:500;font-size:11px;color:var(--mut)">${esc(r.heat)}</div></td><td>${r.n}</td><td>${fmt(r.best)}</td><td>${fmt(r.c3)}</td><td>${fmt(r.total)}</td></tr>`).join('')+'</table></div>';
+      `<tr${kr(r.name)}><td class="rk">${k+1}</td><td class="nm">${nmH(r.name)}<div style="font-weight:500;font-size:11px;color:${kr(r.name)?'#713f12':'var(--mut)'}">${esc(r.heat)}</div></td><td>${r.n}</td><td>${fmt(r.best)}</td><td>${fmt(r.c3)}</td><td>${fmt(r.total)}</td></tr>`).join('')+'</table></div>';
   }else if(tab==='ch'){
     h='<h2 class="hb"><span>'+esc(data.heat||'현재 경기')+' 4채널</span><button id="fsB">전체화면</button></h2><div id="rts" style="font-size:12px;color:#64748b;margin:-4px 2px 6px"></div>';
     const fresh=frames&&Date.now()-framesGot<8000,byCh=data.rows.slice().sort((a,b)=>a.i-b.i);
