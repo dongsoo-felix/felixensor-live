@@ -39,6 +39,7 @@ td.nm{font-weight:700}td.rk{font-weight:800;color:var(--blue);width:1.6em;text-a
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}
 .dvr{position:relative;aspect-ratio:16/9;background:#0f172a;border-radius:8px;overflow:hidden;border-left:4px solid}
 .dvr img{width:100%;height:100%;object-fit:cover;display:block}
+.dvr video{position:absolute;object-fit:fill;display:block;background:#0f172a}
 .nov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:13px}
 .ovl{position:absolute;left:4px;right:4px;bottom:4px;display:flex;flex-wrap:wrap;gap:2px 3px;align-items:center;font-size:10.5px;font-variant-numeric:tabular-nums}
 .ovl b{padding:1px 6px;border-radius:5px;font-size:11.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -97,11 +98,11 @@ function show(){
     data.rows.slice().sort((a,b)=>a.i-b.i).forEach(r=>{
       const laps=r.laps||[],src=frames&&frames.f&&frames.f[r.i];
       h+=`<div class="dvr" style="border-color:${COLORS[r.i]}">`+
-        (src?`<img id="fr${r.i}" alt="" src="${src}" style="opacity:${fresh?1:.35}">`:`<img id="fr${r.i}" alt="" data-no="1" style="display:none"><div class="nov">영상 없음</div>`)+
+        (rtOn?`<video class="rv" data-i="${r.i}" muted playsinline autoplay></video>`:src?`<img id="fr${r.i}" alt="" src="${src}" style="opacity:${fresh?1:.35}">`:`<img id="fr${r.i}" alt="" data-no="1" style="display:none"><div class="nov">영상 없음</div>`)+
         `<div class="ovl"><b style="background:${COLORS[r.i]};color:${r.i===2?'#000':'#fff'}">${nm(r)}</b>`+
         laps.map((l,j)=>`<span class="${l===r.best?'b':''}">${j+1}랩 ${fmt(l)}</span>`).slice(fs?-8:-4).join('')+'</div></div>'});
     h+='</div>';
-    if(fs){fsEl.innerHTML='<button id="fsX">✕ 닫기</button>'+h.slice(g0);sizeGrid();m.innerHTML='';return}
+    if(fs){const fh='<button id="fsX">✕ 닫기</button>'+h.slice(g0);if(fsEl._h!==fh){fsEl._h=fh;fsEl.innerHTML=fh}sizeGrid();m._h='';m.innerHTML='';rtAttach();return}
     /* 화면 위에는 최근 4랩만 겹쳐 보이고, 전체 랩은 아래 표에 */
     if(byCh.some(r=>(r.laps||[]).length>4))byCh.forEach(r=>{const laps=r.laps||[];if(!laps.length)return;
       h+=`<div class="card ch" style="border-top-color:${COLORS[r.i]}"><h3><span>${nm(r)}</span><small>${r.n}랩 · 베스트 ${fmt(r.best)}</small></h3><ol>`+
@@ -118,18 +119,65 @@ function show(){
       else h+=pilots(ht);
       h+='</div>'});
   }
-  m.innerHTML=h}
+  /* 같은 내용이면 다시 그리지 않는다(실시간 영상이 깜빡이지 않게) */
+  if(m._h!==h||rtOn!==m._rt){m._h=h;m._rt=rtOn;m.innerHTML=h}fsEl._h='';rtAttach()}
 function status(){
   const s=document.getElementById('stat');
   if(err&&!data){s.textContent=err;s.className='bad';return}
   if(!data||!data.t){s.textContent='기록 없음';s.className='';return}
-  if(tab==='ch'){const st=!frames||Date.now()-framesGot>8000;document.querySelectorAll('.dvr img').forEach(im=>im.style.opacity=st?.35:1)}
+  if(tab==='ch'&&!rtOn){const st=!frames||Date.now()-framesGot>8000;document.querySelectorAll('.dvr img').forEach(im=>im.style.opacity=st?.35:1)}
   const age=Math.max(0,Math.round((Date.now()-got)/1000)),old=(Date.now()-data.t)/1000;
   s.className=old>30?'bad':'';
   s.textContent=old>30?'갱신 멈춤 ('+(old>3600?'1시간 넘음':old>90?Math.round(old/60)+'분 전':Math.round(old)+'초 전')+')':'실시간 · '+age+'초 전'}
+
+/* ---------- 실시간 신호 통로 (Supabase Realtime 방송 채널) ---------- */
+function rtChan(base,key,topic,onMsg,onJoin){let ws=null,ref=0,hb=0,alive=true;
+  const T='realtime:'+topic,tx=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
+  const open=()=>{if(!alive)return;
+    try{ws=new WebSocket(base.replace(/^http/,'ws')+'/realtime/v1/websocket?apikey='+encodeURIComponent(key)+'&vsn=1.0.0')}catch(e){setTimeout(open,3000);return}
+    ws.onopen=()=>{tx({topic:T,event:'phx_join',payload:{config:{broadcast:{self:false,ack:false},presence:{key:''},postgres_changes:[],private:false}},ref:String(++ref)});
+      clearInterval(hb);hb=setInterval(()=>tx({topic:'phoenix',event:'heartbeat',payload:{},ref:String(++ref)}),25000)};
+    ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
+      if(m.topic!==T)return;
+      if(m.event==='phx_reply'&&m.payload&&m.payload.status==='ok'&&onJoin)onJoin();
+      if(m.event==='broadcast'&&m.payload)try{onMsg(m.payload.event,m.payload.payload||{})}catch(x){}};
+    ws.onclose=()=>{clearInterval(hb);if(alive)setTimeout(open,2500)};ws.onerror=()=>{try{ws.close()}catch(x){}}};
+  open();
+  return {send:(ev,p)=>tx({topic:T,event:'broadcast',payload:{type:'broadcast',event:ev,payload:p},ref:String(++ref)}),
+    close(){alive=false;clearInterval(hb);try{ws&&ws.close()}catch(x){}}}}
+const ICE={iceServers:[{urls:['stun:stun.cloudflare.com:3478','stun:stun.miwifi.com:3478','stun:stun.qq.com:3478','stun:stun.l.google.com:19302']}]};
+/* 후보 주소를 다 모을 때까지(길어도 2.5초) 기다렸다가 한 번에 보낸다 */
+const iceDone=pc=>new Promise(r=>{if(pc.iceGatheringState==='complete')return r();const t=setTimeout(r,2500);
+  pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);r()}})});
+
+/* ---------- 실시간 영상 받기 (WebRTC) ----------
+   4채널 탭을 보는 동안만 랩타이머와 직접 연결해 4분할 영상 한 줄기를 받고, 칸별로 잘라 보여 준다.
+   연결이 안 되면(통신망이 직접 연결을 막을 때) 아래의 그림 방식으로 본다. */
+const RID=Math.random().toString(36).slice(2,12).padEnd(8,'0');let rt=null,rpc=null,rtStream=null,rtOn=false,rtHelloT=0,rtSeen=0,rtCur=-1;
+function rtAttach(){if(!rtOn||!rtStream)return;
+  document.querySelectorAll('video.rv').forEach(v=>{const i=+v.dataset.i,r=(data&&data.slots&&data.slots[i])||[(i%2)*.5,(i>>1)*.5,.5,.5];
+    v.style.width=100/r[2]+'%';v.style.height=100/r[3]+'%';v.style.left=-r[0]/r[2]*100+'%';v.style.top=-r[1]/r[3]*100+'%';
+    if(v.srcObject!==rtStream){v.srcObject=rtStream;v.play().catch(()=>{})}})}
+function rtSet(on){if(rtOn===on)return;rtOn=on;if(tab==='ch')show()}
+function rtClose(){if(rpc){try{rpc.close()}catch(e){}rpc=null}rtStream=null;rtSet(false)}
+async function rtOffer(p){if(p.id!==RID||typeof p.sdp!=='string')return;rtClose();
+  const pc=rpc=new RTCPeerConnection(ICE);
+  pc.ontrack=e=>{rtStream=e.streams[0]||new MediaStream([e.track]);rtSeen=Date.now()};
+  pc.onconnectionstatechange=()=>{if(pc!==rpc)return;
+    if(pc.connectionState==='connected'&&rtStream){rtSeen=Date.now();rtSet(true);rtAttach()}
+    else if(/failed|closed|disconnected/.test(pc.connectionState))rtClose()};
+  try{await pc.setRemoteDescription({type:'offer',sdp:p.sdp});await pc.setLocalDescription(await pc.createAnswer());await iceDone(pc);
+    if(pc===rpc&&rt)rt.send('answer',{id:RID,sdp:pc.localDescription.sdp})}catch(e){if(pc===rpc)rtClose()}}
+/* 4채널 탭을 보는 동안: 통로를 열고, 연결될 때까지 3초마다 hello. 탭을 떠나면 끊는다 */
+function rtTick(){const want=tab==='ch'&&!document.hidden&&!!window.RTCPeerConnection;
+  if(!want){if(rt){rt.send('bye',{id:RID});rt.close();rt=null}if(rpc)rtClose();return}
+  if(!rt)rt=rtChan(URL0,KEY,ID+'_rtc',(ev,p)=>{if(ev==='offer')rtOffer(p)},()=>{rtHelloT=0});
+  /* 영상이 멈춘 채 연결만 남아 있으면 다시 건다 */
+  if(rtOn){const v=document.querySelector('video.rv');if(v&&v.currentTime!==rtCur){rtCur=v.currentTime;rtSeen=Date.now()}if(Date.now()-rtSeen>8000)rtClose()}
+  if(!rtOn&&(!rpc||Date.now()-rtHelloT>7000)&&Date.now()-rtHelloT>3000){rtHelloT=Date.now();if(rpc&&rpc.connectionState!=='connecting'&&rpc.connectionState!=='new'){rtClose()}rt.send('hello',{id:RID})}}
 /* 4채널 미리보기 그림: 4채널 탭을 보고 있을 때만 읽는다 */
 let pBusy=false;
-async function pullFrames(){if(pBusy||tab!=='ch'||document.hidden)return;pBusy=true;
+async function pullFrames(){rtTick();if(rtOn||pBusy||tab!=='ch'||document.hidden)return;pBusy=true;
   try{const r=await fetch(URL0+'/rest/v1/live_board?id=eq.'+ID+'_v&select=data',{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)return;
     const j=await r.json(),d=j[0]&&j[0].data;if(!d||!Array.isArray(d.f))return;
     d.f=d.f.map(s=>typeof s==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(s)?s:'');
