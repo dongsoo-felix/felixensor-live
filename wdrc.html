@@ -128,14 +128,15 @@ function status(){
   s.className=old>30?'bad':'';
   s.textContent=old>30?'갱신 멈춤 ('+(old>3600?'1시간 넘음':old>90?Math.round(old/60)+'분 전':Math.round(old)+'초 전')+')':'실시간 · '+age+'초 전'}
 /* 4채널 미리보기 그림: 4채널 탭을 보고 있을 때만 읽는다 */
-async function pullFrames(){if(tab!=='ch'||document.hidden)return;
+let pBusy=false;
+async function pullFrames(){if(pBusy||tab!=='ch'||document.hidden)return;pBusy=true;
   try{const r=await fetch(URL0+'/rest/v1/live_board?id=eq.'+ID+'_v&select=data',{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)return;
     const j=await r.json(),d=j[0]&&j[0].data;if(!d||!Array.isArray(d.f))return;
     d.f=d.f.map(s=>typeof s==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(s)?s:'');
     if(frames&&d.t===frames.t)return;
     frames=d;framesGot=Date.now();let redo=false;
     d.f.forEach((s,i)=>{const im=document.getElementById('fr'+i);if(!im||!s)return;if(im.dataset.no)redo=true;else{im.src=s;im.style.opacity=1}});
-    if(redo)show()}catch(e){}}
+    if(redo)show()}catch(e){}finally{pBusy=false}}
 /* 전체화면: 4개 화면을 가로로 꽉 채워 본다. 가로 고정이 안 되는 휴대폰(아이폰)은 세로로 들고 있으면 화면을 돌려서 그린다 */
 function fitFs(){const p=innerHeight>innerWidth,s=fsEl.style;
   if(p){s.width=innerHeight+'px';s.height=innerWidth+'px';s.left=innerWidth+'px';s.transformOrigin='top left';s.transform='rotate(90deg)'}
@@ -161,7 +162,7 @@ async function pull(){
     else if(!data)show();
   }catch(e){err='연결할 수 없습니다';if(!data)show()}
   status()}
-setInterval(pullFrames,1500);
+setInterval(pullFrames,330);
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.tab;
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));show();pullFrames()};
 pull();setInterval(pull,2000);setInterval(status,1000);
