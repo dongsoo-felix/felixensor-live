@@ -116,7 +116,7 @@ const natOf=c=>{const m=String(c||'').match(/[A-Za-z][A-Za-z .'-]*$/),e=m?m[0].t
 const ot=v=>{v=String(v==null?'':v).trim();if(!v)return '–';return v.replace(/^00:/,'').replace(/^0(\d:)/,'$1')};
 /* 지금 보는 탭에 필요한 자료: 전체 순위 탭은 고른 것 하나, 대진표 탭은 1~3라운드 모두 */
 const offWant=()=>tab==='off'?[off.rd]:tab==='heats'?['1','2','3']:[];
-function offTick(){offWant().forEach(pullOff)}
+function offTick(){if(offWant().length)pullNames();offWant().forEach(pullOff)}
 /* 아직 안 뛴 선수는 공식 자료에 00:00.000 으로 들어 있다: 빈 값으로 본다 */
 const oz=v=>/^[0:.\s]*$/.test(String(v==null?'':v))?'':String(v);
 async function pullOff(rd){
@@ -126,12 +126,18 @@ async function pullOff(rd){
   off.busy[rd]=true;
   try{const r=await fetch(OFF_URL+'?match_id='+OFF_MATCH+'&course=101&other_round='+rd,{cache:'no-store'});if(!r.ok)throw new Error(r.status);
     const j=await r.json();if(!j||j.code!==1||!Array.isArray(j.data))throw new Error('자료 없음');
-    off.d[rd]=j.data.map(x=>rd==='best'?{name:x.info&&x.info.player_name,nat:natOf(x.info&&x.info.country),laps:[x.first,x.second,x.third].map(oz),res:oz(x.avg),dnf:x.dnf}
-      :{g:+x.grouping||0,ch:['R1','R2','R7','R8'].indexOf(x.channel),name:x.player_name,nat:natOf(x.country),laps:[x.first_fly_time,x.second_fly_time,x.third_fly_time].map(oz),res:oz(x.times)});
+    off.d[rd]=j.data.map(x=>rd==='best'?{id:x.info&&x.info.guo_id,name:x.info&&x.info.player_name,nat:natOf(x.info&&x.info.country),laps:[x.first,x.second,x.third].map(oz),res:oz(x.avg),dnf:x.dnf}
+      :{g:+x.grouping||0,ch:['R1','R2','R7','R8'].indexOf(x.channel),id:x.guo_id,name:x.player_name,nat:natOf(x.country),laps:[x.first_fly_time,x.second_fly_time,x.third_fly_time].map(oz),res:oz(x.times)});
     off.t[rd]=Date.now();off.f[rd]=0;off.err=''}
   catch(e){off.f[rd]=Date.now();off.err='공식 사이트에서 읽지 못했습니다 ('+(e&&e.message||e)+')'}
   finally{off.busy[rd]=false;if(offWant().includes(rd))show()}}
-const nmO=r=>esc(r.name||'')+(r.nat?'<span class="nat">'+esc(r.nat)+'</span>':''),krO=r=>r.nat==='한국'?' class="kr"':'';
+/* 한글 이름표: 공식 번호(FAI ID) → 한글 이름. 선수 이름을 이 파일에 적지 않으려고 게시판(live_board 의 wdrc_names)에 두고 읽는다.
+   못 읽었거나 표에 없는 선수는 공식 표기(영문) 그대로 */
+let KN=null,knT=0;
+async function pullNames(){if(KN||Date.now()-knT<15000)return;knT=Date.now();
+  try{const r=await fetch(URL0+'/rest/v1/live_board?id=eq.'+ID+'_names&select=data',{headers:{apikey:KEY}});if(!r.ok)return;
+    const j=await r.json(),d=j[0]&&j[0].data;if(d&&typeof d==='object'){KN=d;if(offWant().length)show()}}catch(e){}}
+const nmO=r=>esc(KN&&typeof KN[r.id]==='string'&&KN[r.id]||r.name||'')+(r.nat?'<span class="nat">'+esc(r.nat)+'</span>':''),krO=r=>r.nat==='한국'?' class="kr"':'';
 const lapsO=r=>r.laps.some(x=>x)?'<div class="sub">'+r.laps.map(ot).join(' · ')+'</div>':'';
 /* 한 라운드의 조 카드들. tags = {조 이름: '지금'|'다음'} */
 function offCards(rd,rows,tags){let h='';
