@@ -85,7 +85,7 @@ table.pl td.c{width:5.2em;text-align:right;color:var(--mut)}
 <script>
 'use strict';
 const URL0='https://nadwbdrpaerdozuysokn.supabase.co',KEY='sb_publishable_aAy-_03X1u_fTVGLhFkUsg_fh6A9zlT',ID='wdrc';
-const COLORS=['#ef3340','#3b82f6','#ffd100','#22c55e'];
+const COLORS=['#ef3340','#ffd100','#3b82f6','#22c55e'];
 let data=null,got=0,tab='rank',err='',frames=null,framesGot=0,fs=false,wasFs=false;
 const fsEl=document.getElementById('fs');
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -157,7 +157,7 @@ function showOff(){
   else h+=offCards(rd,rows,{});
   return h}
 /* 좌석 LED 색 순서 R1 빨강 · R2 노랑 · R7 파랑 · R8 초록 → 칸 색 번호 */
-const OFFC=[0,2,1,3];
+const OFFC=[0,1,2,3];
 function show(){
   if(tab==='off'||tab==='heats'){const m=document.getElementById('main'),h=tab==='off'?showOff():showHeatsOff();if(m._h!==h){m._h=h;m.innerHTML=h}offTick();return}
   const m=document.getElementById('main');
@@ -174,7 +174,7 @@ function show(){
       const laps=r.laps||[],src=frames&&frames.f&&frames.f[r.i];
       h+=`<div class="dvr" style="border-color:${COLORS[r.i]}">`+
         (rtOn?`<video class="rv" data-i="${r.i}" muted playsinline autoplay></video>`:src?`<img id="fr${r.i}" alt="" src="${src}" style="opacity:${fresh?1:.35}">`:`<img id="fr${r.i}" alt="" data-no="1" style="display:none"><div class="nov">영상 없음</div>`)+
-        `<div class="ovl"><b style="background:${COLORS[r.i]};color:${r.i===2?'#000':'#fff'}">${nm(r)}</b>`+
+        `<div class="ovl"><b style="background:${COLORS[r.i]};color:${r.i===1?'#000':'#fff'}">${nm(r)}</b>`+
         laps.map((l,j)=>`<span class="${l===r.best?'b':''}">${j+1}랩 ${fmt(l)}</span>`).slice(fs?-8:-4).join('')+'</div></div>'});
     h+='</div>';
     if(fs){const fh='<button id="fsX">✕ 닫기</button>'+h.slice(g0);if(fsEl._h!==fh){fsEl._h=fh;fsEl.innerHTML=fh}sizeGrid();m._h='';m.innerHTML='';rtAttach();return}
